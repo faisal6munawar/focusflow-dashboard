@@ -347,6 +347,8 @@
       + infoBit('Break', e.breakStart ? clock12(e.breakStart) + ' – ' + clock12(e.breakEnd) : 'none')
       + infoBit('Working days', e.workdays || '—')
       + infoBit('Pauses after', (e.idleMinutes || 5) + ' min idle')
+      + infoBit('Target', hoursLabel(e.targetHours || 8) + ' a day')
+      + infoBit('Stops after', (e.trackingWindowHours || 12) + ' hrs')
       + '</div></div>'
 
       + '<h3 class="section-title">Last 14 days</h3>'
@@ -678,8 +680,13 @@
       + '<div class="row">'
       + '<div class="field"><label>Pause after idle<span class="hint">Minutes with no mouse or keyboard</span></label>'
       + '<input type="number" min="1" id="f_idleMinutes" value="' + esc(v.idleMinutes || 5) + '"></div>'
-      + '<div class="field"><label>Target hours a day<span class="hint">Blank = shift minus break</span></label>'
+      + '<div class="field"><label>Target hours a day<span class="hint">Green once they hit this. Counting carries on.</span></label>'
       + '<input type="number" step="0.5" min="0" id="f_targetHours" value="' + esc(v.targetHours || '') + '" placeholder="auto"></div>'
+      + '</div>'
+      + '<div class="row">'
+      + '<div class="field"><label>Stop tracking after<span class="hint">Hours from shift start. 8am + 12 = stops at 8pm.</span></label>'
+      + '<input type="number" min="1" max="24" id="f_windowHours" value="' + esc(v.trackingWindowHours || 12) + '"></div>'
+      + '<div class="field"></div>'
       + '</div>'
       + '<div class="field"><label>Working days</label>' + daysPicker(v.workdays || 'Mon,Tue,Wed,Thu,Fri') + '</div>';
   }
@@ -692,6 +699,7 @@
       breakEnd: $('f_breakEnd').value,
       idleMinutes: $('f_idleMinutes').value,
       targetHours: $('f_targetHours').value,
+      trackingWindowHours: $('f_windowHours').value,
       workdays: pickedDays()
     };
   }
