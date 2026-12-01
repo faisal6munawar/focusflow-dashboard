@@ -6,6 +6,10 @@
  * The role (admin or viewer) is decided on the server too. Hiding buttons
  * here is a courtesy, not the security — every write is re-checked by the
  * script before it touches the sheet.
+ *
+ *   admin  — everything: add/edit/remove people, secret codes, schedules, tasks
+ *   viewer — tasks only: assign, approve, send back, delete. Sees everything
+ *            else but cannot change it.
  * ------------------------------------------------------------------------- */
 (function () {
   'use strict';
@@ -159,13 +163,20 @@
     location.reload();
   });
 
+  /* Who may do what. Both tiers are re-checked by the server; this only
+   * decides which buttons are worth drawing.
+   *   admin  — everything: people, secret codes, schedules, tasks
+   *   viewer — tasks only: assign, approve, send back, delete            */
+  function isAdmin() { return state.role === 'admin'; }
+  function canManageTasks() { return state.role === 'admin' || state.role === 'viewer'; }
+
   function startApp() {
     $('login').classList.add('hidden');
     $('app').classList.remove('hidden');
 
     var chip = $('roleChip');
-    chip.textContent = state.role === 'admin' ? 'full control' : 'read only';
-    chip.classList.toggle('admin', state.role === 'admin');
+    chip.textContent = isAdmin() ? 'full control' : 'tasks only';
+    chip.classList.toggle('admin', isAdmin());
 
     load();
     if (state.timer) clearInterval(state.timer);
@@ -241,7 +252,7 @@
       + '<div><h2>Team</h2><p class="sub">' + emps.length + ' ' + (emps.length === 1 ? 'person' : 'people')
       + ' · ' + liveCount + ' working right now</p></div>'
       + '<div class="spacer"></div>'
-      + (state.role === 'admin'
+      + (isAdmin()
         ? '<button class="btn btn-primary" id="addEmpBtn">+ Add employee</button>' : '')
       + '</div>'
 
@@ -254,7 +265,7 @@
 
     if (!emps.length) {
       html += '<div class="card empty-state"><h3>Nobody here yet</h3>'
-        + '<p>' + (state.role === 'admin'
+        + '<p>' + (isAdmin()
           ? 'Add your first employee and give them the secret code it generates.'
           : 'Your manager has not added anyone yet.') + '</p></div>';
     } else {
@@ -326,7 +337,7 @@
       + '<div><h2>' + esc(e.name) + '</h2>'
       + '<p class="sub">' + esc(e.id) + (e.role ? ' · ' + esc(e.role) : '') + ' · ' + esc(e.email) + '</p></div>'
       + '<div class="spacer"></div>'
-      + (state.role === 'admin'
+      + (isAdmin()
         ? '<button class="btn btn-ghost btn-sm" id="editEmpBtn">Edit settings</button>'
           + '<button class="btn btn-ghost btn-sm" id="codeBtn">Secret code</button>'
         : '')
@@ -587,17 +598,17 @@
       + '<div><h2>Tasks</h2><p class="sub">'
       + (waiting ? waiting + ' waiting for your review' : 'Nothing waiting for review') + '</p></div>'
       + '<div class="spacer"></div>'
-      + (state.role === 'admin' ? '<button class="btn btn-primary" id="addTaskBtn">+ Add task</button>' : '')
+      + (canManageTasks() ? '<button class="btn btn-primary" id="addTaskBtn">+ Add task</button>' : '')
       + '</div>';
 
     if (!tasks.length) {
       html += '<div class="card empty-state"><h3>No tasks yet</h3><p>'
-        + (state.role === 'admin' ? 'Assign one and it reaches their app within five minutes.' : '')
+        + (canManageTasks() ? 'Assign one and it reaches their app within five minutes.' : '')
         + '</p></div>';
     } else {
       html += '<div class="card table-scroll"><table><thead><tr>'
         + '<th>Task</th><th>Who</th><th>Due</th><th>Status</th>'
-        + (state.role === 'admin' ? '<th></th>' : '') + '</tr></thead><tbody>'
+        + (canManageTasks() ? '<th></th>' : '') + '</tr></thead><tbody>'
         + tasks.map(function (t) {
           var cls = t.status === 'Completed' ? 'pill-done'
             : (t.status === 'Waiting for Review' ? 'pill-review' : 'pill-invited');
@@ -607,7 +618,7 @@
             + '<td class="nowrap">' + esc(t.assignee) + '</td>'
             + '<td class="mono nowrap muted">' + esc(t.due || '—') + '</td>'
             + '<td><span class="pill ' + cls + '">' + esc(t.status) + '</span></td>'
-            + (state.role === 'admin'
+            + (canManageTasks()
               ? '<td class="nowrap">'
                 + (t.status === 'Waiting for Review'
                   ? '<button class="btn btn-primary btn-sm" data-approve="' + esc(t.id) + '">Approve</button> '
