@@ -168,6 +168,29 @@
    *   admin  — everything: people, secret codes, schedules, tasks
    *   viewer — tasks only: assign, approve, send back, delete            */
   function isAdmin() { return state.role === 'admin'; }
+
+  /* Minutes past midnight, right now, in the company's timezone. */
+  function nowMinutes() {
+    try {
+      var p = new Intl.DateTimeFormat('en-GB', {
+        timeZone: state.timezone, hour: '2-digit', minute: '2-digit', hour12: false
+      }).format(new Date()).split(':');
+      return Number(p[0]) * 60 + Number(p[1]);
+    } catch (e) { return 0; }
+  }
+
+  /* Still clocked on after their shift was due to end. */
+  function workingLate(e) {
+    if (!e || !e.live) return false;
+    var end = toMinutes(e.shiftEnd);
+    if (!end) return false;
+    return nowMinutes() > end;
+  }
+
+  /* Hours past target today. The app counts straight through shift end. */
+  function overtimeToday(e) {
+    return (e && e.today && Number(e.today.overtime)) || 0;
+  }
   function canManageTasks() { return state.role === 'admin' || state.role === 'viewer'; }
 
   function startApp() {
@@ -246,6 +269,7 @@
     var totalToday = emps.reduce(function (a, e) { return a + (e.today.worked || 0); }, 0);
     var lateToday = emps.filter(function (e) { return e.today.late === 'YES'; }).length;
     var awaiting = state.tasks.filter(function (t) { return t.status === 'Waiting for Review'; }).length;
+    var workingLateCount = emps.filter(workingLate).length;
 
     var html = ''
       + '<div class="page-head">'
@@ -260,6 +284,7 @@
       + statTile('Working now', liveCount + ' / ' + emps.length, 'moss', '')
       + statTile('Hours logged today', hoursLabel(totalToday), 'ember', '')
       + statTile('Late today', String(lateToday), lateToday ? 'alert' : '', '')
+      + statTile('Working late now', String(workingLateCount), workingLateCount ? 'violet' : '', '')
       + statTile('Waiting for review', String(awaiting), awaiting ? 'sky' : '', '')
       + '</div>';
 
@@ -306,6 +331,7 @@
       + '</div>'
       + '<div style="display:flex;align-items:center;gap:7px">'
       + statusPill
+      + (workingLate(e) ? '<span class="pill pill-ot">working late</span>' : '')
       + '<span class="live-dot ' + (e.live ? 'on' : '') + '"></span>'
       + '</div></div>'
 
@@ -319,6 +345,8 @@
       + '<span>In ' + esc(timeFromMs(e.today.started)) + '</span>'
       + '<span>Idle ' + esc(hoursLabel(e.today.idle)) + '</span>'
       + (e.today.late === 'YES' ? '<span class="pill pill-late">late</span>' : '')
+      + (overtimeToday(e) > 0
+        ? '<span class="pill pill-ot">+' + esc(hoursLabel(overtimeToday(e))) + ' OT</span>' : '')
       + '</div>'
       + '</button>';
   }
@@ -330,6 +358,9 @@
     var e = d.employee;
     var today = (d.history || []).find(function (h) { return h.date === todayKey(); }) || {};
     var target = e.targetHours || 8;
+    var todayOt = Number(today.overtime) || 0;
+    var monthOt = monthOvertime(d.history);
+    var lateNow = workingLate({ live: isLive(e.id), shiftEnd: e.shiftEnd });
 
     var html = ''
       + '<button class="back-link" id="backBtn">&larr; All employees</button>'
@@ -344,12 +375,22 @@
       + '</div>'
 
       + '<div class="grid grid-stats" style="margin-bottom:22px">'
-      + statTile('Today', hoursLabel(today.worked || 0), 'ember', 'target ' + hoursLabel(target))
+      + statTile('Today', hoursLabel(today.worked || 0),
+          (today.worked || 0) >= target ? 'moss' : 'ember',
+          (today.worked || 0) >= target
+            ? 'target ' + hoursLabel(target) + ' — met'
+            : 'target ' + hoursLabel(target))
+      + statTile('Overtime today', hoursLabel(todayOt),
+          todayOt > 0 ? 'violet' : '',
+          monthOt > 0 ? hoursLabel(monthOt) + ' this month' : 'none this month')
       + statTile('Idle today', hoursLabel(today.idle || 0), (today.idle || 0) > 0.5 ? 'alert' : '', '')
       + statTile('This month', hoursLabel(monthTotal(d.history)), 'moss',
           monthDays(d.history) + (monthDays(d.history) === 1 ? ' day worked' : ' days worked'))
-      + statTile('Status', e.status === 'Revoked' ? 'Paused' : (isLive(e.id) ? 'Working' : 'Away'),
-          e.status === 'Revoked' ? 'alert' : (isLive(e.id) ? 'moss' : ''), '')
+      + statTile('Status',
+          e.status === 'Revoked' ? 'Paused'
+            : (isLive(e.id) ? (lateNow ? 'Working late' : 'Working') : 'Away'),
+          e.status === 'Revoked' ? 'alert' : (lateNow ? 'violet' : (isLive(e.id) ? 'moss' : '')),
+          lateNow ? 'past ' + clock12(e.shiftEnd) : '')
       + '</div>'
 
       + '<div class="card" style="padding:18px;margin-bottom:22px">'
@@ -357,7 +398,6 @@
       + infoBit('Shift', clock12(e.shiftStart) + ' – ' + clock12(e.shiftEnd))
       + infoBit('Break', e.breakStart ? clock12(e.breakStart) + ' – ' + clock12(e.breakEnd) : 'none')
       + infoBit('Working days', e.workdays || '—')
-      + infoBit('Pauses after', (e.idleMinutes || 5) + ' min idle')
       + infoBit('Target', hoursLabel(e.targetHours || 8) + ' a day')
       + infoBit('Stops after', (e.trackingWindowHours || 12) + ' hrs')
       + '</div></div>'
@@ -413,6 +453,14 @@
       .reduce(function (a, h) { return a + (h.worked || 0); }, 0);
   }
 
+  /* Overtime hours booked so far this calendar month. */
+  function monthOvertime(history) {
+    var prefix = todayKey().slice(0, 7);
+    return (history || []).reduce(function (sum, h) {
+      return h.date && h.date.slice(0, 7) === prefix ? sum + (Number(h.overtime) || 0) : sum;
+    }, 0);
+  }
+
   function monthDays(history) {
     var prefix = todayKey().slice(0, 7);
     return (history || []).filter(function (h) {
@@ -442,15 +490,32 @@
       var segs = '';
       var real = timelines[day.date];
 
+      var endMin = toMinutes(emp.shiftEnd);
+
       if (real && real.length) {
         // The genuine shape of the day, replayed from the event log.
-        segs = real.map(function (s) { return bar(s.state, s.from, s.to); }).join('');
+        // Working time that runs past the shift end is drawn as overtime.
+        segs = real.map(function (s) {
+          if (s.state === 'working' && endMin && s.to > endMin && s.from < endMin) {
+            return bar('working', s.from, endMin) + bar('overtime', endMin, s.to);
+          }
+          if (s.state === 'working' && endMin && s.from >= endMin) {
+            return bar('overtime', s.from, s.to);
+          }
+          return bar(s.state, s.from, s.to);
+        }).join('');
       } else if (day.started) {
         // Older days we only have the outline for: start to last activity,
         // with the break cut out where we recorded it.
         var from = minutesOf(day.started);
         var to = day.lastActive ? minutesOf(day.lastActive) : from;
-        segs = bar('working', from, to);
+        if (endMin && to > endMin && from < endMin) {
+          segs = bar('working', from, endMin) + bar('overtime', endMin, to);
+        } else if (endMin && from >= endMin) {
+          segs = bar('overtime', from, to);
+        } else {
+          segs = bar('working', from, to);
+        }
         if (day.breakFrom && day.breakTo) {
           segs += bar('break', minutesOf(day.breakFrom), minutesOf(day.breakTo));
         }
@@ -467,7 +532,10 @@
       return '<div class="tl-row">'
         + '<span class="tl-date"><span class="dow">' + esc(dowLabel(day.date)) + '</span> ' + esc(dayLabel(day.date)) + '</span>'
         + '<span class="tl-track">' + shiftMark + segs + '</span>'
-        + '<span class="tl-total">' + esc(hoursLabel(day.worked)) + '</span>'
+        + '<span class="tl-total">' + esc(hoursLabel(day.worked))
+          + (Number(day.overtime) > 0
+            ? '<br><span class="tl-ot">+' + esc(hoursLabel(day.overtime)) + '</span>' : '')
+          + '</span>'
         + '</div>';
     }).join('');
 
@@ -477,9 +545,11 @@
       + '<div class="legend">'
       + '<span><i class="swatch" style="background:var(--ember)"></i> Working</span>'
       + '<span><i class="swatch" style="background:var(--moss)"></i> Break</span>'
+      + '<span><i class="swatch" style="background:var(--violet)"></i> After shift</span>'
       + '<span><i class="swatch" style="background:var(--alert)"></i> Idle</span>'
       + '<span><i class="swatch" style="background:var(--sky);opacity:.6"></i> Stopped</span>'
-      + '<span style="color:var(--faint)">Dashed lines mark their shift start and end</span>'
+      + '<span style="color:var(--faint)">Dashed lines mark their shift start and end. '
+      + 'Purple is work done after the shift ended; the +figure on the right is hours past the daily target.</span>'
       + '</div></div>';
   }
 
@@ -572,7 +642,8 @@
         + '<td class="mono">' + esc(hoursLabel(h.worked)) + '</td>'
         + '<td class="mono muted">' + esc(hoursLabel(h.idle)) + '</td>'
         + '<td class="mono muted">' + (h.breakFrom ? esc(timeFromMs(h.breakFrom)) + '–' + esc(timeFromMs(h.breakTo)) : '—') + '</td>'
-        + '<td class="mono muted">' + esc(hoursLabel(h.overtime)) + '</td>'
+        + '<td class="mono' + (Number(h.overtime) > 0 ? ' ot-cell' : ' muted') + '">'
+          + (Number(h.overtime) > 0 ? '+' + esc(hoursLabel(h.overtime)) : '—') + '</td>'
         + '<td>' + (h.late === 'YES' ? '<span class="pill pill-late">late</span>' : '<span class="faint">on time</span>') + '</td>'
         + '<td class="muted" style="max-width:280px">' + esc(h.report || '—') + '</td>'
         + '</tr>';
@@ -580,7 +651,7 @@
 
     return '<div class="card table-scroll"><table>'
       + '<thead><tr><th>Date</th><th>In</th><th>Last active</th><th>Worked</th><th>Idle</th>'
-      + '<th>Break</th><th>OT</th><th>Late</th><th>What they did</th></tr></thead>'
+      + '<th>Break</th><th>Overtime</th><th>Late</th><th>What they did</th></tr></thead>'
       + '<tbody>' + rows + '</tbody></table></div>';
   }
 

@@ -19,6 +19,7 @@
   --alert: #E85D4D;
   --alert-soft: rgba(232, 93, 77, 0.14);
   --sky: #5B9BD5;
+  --violet: #A78BFA;   /* overtime — distinct from sky, which means stopped */
   --sky-soft: rgba(91, 155, 213, 0.14);
 
   --font-display: 'Fraunces', Georgia, serif;
@@ -258,6 +259,7 @@ main { flex: 1; padding: 26px 22px 70px; max-width: 1280px; width: 100%; margin:
 .pill-review { color: var(--sky); border-color: rgba(91,155,213,0.5); }
 .pill-done { color: var(--moss); border-color: rgba(79,209,174,0.5); }
 .pill-late { color: var(--alert); border-color: rgba(232,93,77,0.5); }
+.pill-ot { color: var(--violet); border-color: rgba(167,139,250,0.5); }
 
 /* ---------- progress bar ---------- */
 .meter { height: 7px; background: var(--surface-2); border-radius: 999px; overflow: hidden; }
@@ -275,6 +277,7 @@ main { flex: 1; padding: 26px 22px 70px; max-width: 1280px; width: 100%; margin:
 .stat .value.t-moss { color: var(--moss); }
 .stat .value.t-alert { color: var(--alert); }
 .stat .value.t-sky { color: var(--sky); }
+.stat .value.t-violet { color: var(--violet); }
 .stat .foot { font-size: 11.5px; color: var(--faint); margin-top: 2px; }
 
 /* ---------- timeline ---------- */
@@ -294,11 +297,15 @@ main { flex: 1; padding: 26px 22px 70px; max-width: 1280px; width: 100%; margin:
 .tl-seg.idle { background: var(--alert); opacity: 0.85; }
 .tl-seg.break { background: var(--moss); opacity: 0.8; }
 .tl-seg.stopped { background: var(--sky); opacity: 0.6; }
+/* Work that carried on past the shift end. */
+.tl-seg.overtime { background: var(--violet); }
 .tl-shift {
   position: absolute; top: 0; bottom: 0;
   border-left: 1px dashed rgba(255,255,255,0.22);
 }
-.tl-total { font-family: var(--font-mono); font-size: 12px; text-align: right; color: var(--ink-2); }
+.tl-total { font-family: var(--font-mono); font-size: 12px; text-align: right; color: var(--ink-2); line-height: 1.35; }
+.tl-total .tl-ot { color: var(--violet); font-size: 11px; }
+td.ot-cell { color: var(--violet); }
 .tl-hours { display: grid; grid-template-columns: 112px 1fr 78px; gap: 12px; margin-bottom: 6px; }
 .tl-scale { display: flex; justify-content: space-between; font-size: 10px; color: var(--faint); }
 
